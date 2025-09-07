@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PNG Pro - Conversor de Imagens e Documentos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://js.stripe.com/v3/"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; scroll-behavior: smooth; }
+        .drag-area { border: 2px dashed #cbd5e1; }
+        .drag-area.active { border-color: #3b82f6; background-color: #eff6ff; }
+        .pro-tool-locked {
+            position: relative;
+            filter: blur(4px);
+            pointer-events: none;
+            user-select: none;
+        }
+        .lock-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(255, 255, 255, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            border-radius: 0.5rem;
+            z-index: 10;
+        }
+        .modal {
+            transition: opacity 0.3s ease;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <!-- Navegação -->
+    <nav class="bg-white shadow-sm sticky top-0 z-40">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex-shrink-0">
+                    <h1 class="text-2xl font-bold text-blue-600">PNG Pro</h1>
+                </div>
+                <div class="hidden md:block">
+                    <div class="ml-10 flex items-baseline space-x-4">
+                        <a href="#features" class="text-gray-600 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium">Recursos</a>
+                        <a href="#pro-tools" class="text-gray-600 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium">Ferramentas Pro</a>
+                        <a href="#pricing" class="text-gray-600 hover:text-blue-600 px-3 py-2 rounded-md text-sm font-medium">Preços</a>
+                        <!-- ÁREA DE AUTENTICAÇÃO -->
+                        <div id="auth-section">
+                            <button id="login-button" class="bg-blue-600 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-blue-700">Entrar</button>
+                        </div>
+                        <div id="user-section" class="hidden items-center">
+                            <span id="user-greeting" class="text-gray-800 text-sm font-medium mr-4"></span>
+                            <button id="logout-button" class="bg-gray-200 text-gray-700 px-4 py-2 rounded-md text-sm font-medium hover:bg-gray-300">Sair</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Seção Principal (Hero) -->
+    <main id="features" class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center">
+        <h2 class="text-4xl md:text-5xl font-extrabold text-gray-900 leading-tight">
+            Converta Suas Imagens para <span class="text-blue-600">PNG</span> Instantaneamente
+        </h2>
+        <p class="mt-4 max-w-2xl mx-auto text-lg text-gray-600">
+            Ferramenta online rápida e segura para transformar seus arquivos JPG, WEBP e outros formatos em PNG de alta qualidade com um clique.
+        </p>
+        
+        <!-- Área de Upload de Imagem -->
+        <div id="upload-area" class="mt-10 max-w-2xl mx-auto">
+            <div id="drag-area" class="drag-area bg-white p-8 rounded-lg shadow-md transition-all">
+                <div id="initial-view">
+                    <svg class="mx-auto h-12 w-12 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48" aria-hidden="true"><path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    <p class="mt-4 text-sm text-gray-600"><span class="font-semibold text-blue-600">Clique para enviar</span> ou arraste e solte</p>
+                    <p class="text-xs text-gray-500">PNG, JPG, GIF até 10MB</p>
+                </div>
+                <div id="preview-view" class="hidden text-center">
+                    <img id="image-preview" src="#" alt="Pré-visualização da Imagem" class="max-h-48 mx-auto rounded-md shadow-sm"/>
+                    <p id="file-name" class="mt-2 text-sm font-medium text-gray-800"></p>
+                </div>
+                <input id="file-input" type="file" class="hidden" accept="image/*">
+            </div>
+             <button id="convert-button" class="mt-6 w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed" disabled>
+                Converter para PNG
+            </button>
+        </div>
+
+        <!-- Área de Resultado (PNG) -->
+        <div id="result-area" class="hidden mt-8 max-w-2xl mx-auto">
+            <h3 class="text-2xl font-bold text-gray-900">Conversão Concluída!</h3>
+            <div class="bg-white p-6 mt-4 rounded-lg shadow-md flex items-center justify-between">
+                <div>
+                    <p class="font-semibold">Sua imagem PNG está pronta.</p>
+                    <p id="download-info" class="text-sm text-gray-600"></p>
+                </div>
+                <a id="download-button" href="#" download="imagem-convertida.png" class="bg-green-500 text-white font-bold py-2 px-5 rounded-lg hover:bg-green-600 transition-colors">
+                    Baixar
+                </a>
+            </div>
+        </div>
+    </main>
+    
+    <!-- NOVA SEÇÃO: Ferramentas Pro -->
+    <section id="pro-tools" class="py-20 bg-gray-100">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center">
+                <h2 class="text-3xl font-extrabold text-gray-900">Ferramentas Pro Exclusivas</h2>
+                <p class="mt-4 text-lg text-gray-600">Desbloqueie funcionalidades poderosas com o Plano Pro.</p>
+            </div>
+
+            <div id="pro-tool-container" class="mt-12 max-w-2xl mx-auto relative">
+                <!-- Overlay de bloqueio -->
+                <div id="lock-overlay" class="lock-overlay flex">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-gray-500" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clip-rule="evenodd" /></svg>
+                    <p class="mt-2 font-semibold text-gray-700">Exclusivo para membros Pro</p>
+                    <a href="#pricing" class="mt-2 text-sm text-blue-600 hover:underline">Faça upgrade agora</a>
+                </div>
+
+                <!-- Conteúdo das ferramentas (inicialmente borrado) -->
+                <div id="pro-tool-content" class="pro-tool-locked">
+                    <div class="bg-white p-8 rounded-lg shadow-md">
+                        <h3 class="text-xl font-bold text-gray-800">Conversor de Word para PDF</h3>
+                        <p class="text-sm text-gray-500 mt-1">Transforme seus documentos .docx em PDF de forma segura.</p>
+                        <div class="mt-4">
+                            <label for="word-file-input" class="w-full cursor-pointer bg-white border border-gray-300 rounded-md p-3 flex items-center justify-center text-sm text-gray-700 hover:bg-gray-50">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" clip-rule="evenodd" /></svg>
+                                <span id="word-file-name">Clique para selecionar arquivo .docx</span>
+                            </label>
+                            <input id="word-file-input" type="file" class="hidden" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+                        </div>
+                        <button id="convert-pdf-button" class="mt-4 w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-indigo-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed" disabled>
+                            Converter para PDF
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+    
+    <!-- Seção de Preços -->
+    <section id="pricing" class="bg-white py-20">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center">
+                <h2 class="text-3xl font-extrabold text-gray-900">Planos e Preços</h2>
+                <p class="mt-4 text-lg text-gray-600">Escolha o plano ideal para suas necessidades.</p>
+            </div>
+            
+            <div class="mt-12 space-y-8 md:space-y-0 md:grid md:grid-cols-2 md:gap-8">
+                <!-- Plano Grátis -->
+                <div class="border border-gray-200 rounded-lg shadow-sm p-8">
+                    <h3 class="text-2xl font-semibold text-gray-900">Grátis</h3>
+                    <p class="mt-4 text-gray-600">Perfeito para uso casual. Converta imagens com uma marca d'água.</p>
+                    <div class="mt-6"><span class="text-4xl font-extrabold text-gray-900">R$0</span><span class="text-base font-medium text-gray-600">/mês</span></div>
+                    <button class="plan-button mt-8 w-full bg-gray-200 text-gray-800 font-bold py-3 px-4 rounded-lg hover:bg-gray-300 transition-colors">Usar Plano Grátis</button>
+                </div>
+
+                <!-- Plano Pro -->
+                <div class="border-2 border-blue-600 rounded-lg shadow-sm p-8 relative">
+                    <div class="absolute top-0 -translate-y-1/2 bg-blue-600 text-white text-sm font-semibold px-3 py-1 rounded-full">MAIS POPULAR</div>
+                    <h3 class="text-2xl font-semibold text-gray-900">Pro</h3>
+                    <p class="mt-4 text-gray-600">Imagens sem marca d'água, conversor de Word para PDF e mais.</p>
+                    <div class="mt-6"><span class="text-4xl font-extrabold text-gray-900">R$29</span><span class="text-base font-medium text-gray-600">/mês</span></div>
+                    <button id="pro-plan-button" class="plan-button mt-8 w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 transition-colors">Adquirir Plano Pro</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Modal de Pagamento do Stripe -->
+    <div id="stripe-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 modal">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-md transform transition-all">
+            <div class="p-8">
+                <div class="flex justify-between items-start">
+                    <h3 class="text-lg font-medium leading-6 text-gray-900">Finalizar Compra - Plano Pro</h3>
+                    <button class="close-modal-button text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+                </div>
+                <div id="payment-element" class="mt-6"></div>
+                <button id="submit-payment-button" class="mt-8 w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 disabled:bg-gray-400">
+                    <span id="button-text">Pagar R$29</span>
+                    <span id="spinner" class="hidden">Processando...</span>
+                </button>
+                <div id="payment-message" class="hidden text-center text-red-500 mt-2"></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- NOVO: Modal de Login -->
+    <div id="login-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 modal">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-md transform transition-all">
+            <form id="login-form">
+                <div class="p-8">
+                    <div class="flex justify-between items-start">
+                        <h3 class="text-lg font-medium leading-6 text-gray-900">Entrar na sua Conta</h3>
+                        <button type="button" class="close-modal-button text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+                    </div>
+                    <div class="mt-6 space-y-4">
+                        <div>
+                            <label for="login-email" class="block text-sm font-medium text-gray-700">Email</label>
+                            <input type="email" id="login-email" required class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label for="login-password" class="block text-sm font-medium text-gray-700">Senha</label>
+                            <input type="password" id="login-password" required class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                    </div>
+                    <div id="login-error" class="hidden text-center text-red-500 mt-4 text-sm"></div>
+                    <button type="submit" class="mt-8 w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700">Entrar</button>
+                    <p class="mt-4 text-center text-sm">
+                        Não tem uma conta? <button type="button" id="show-register-modal" class="font-medium text-blue-600 hover:underline">Cadastre-se</button>
+                    </p>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- NOVO: Modal de Cadastro -->
+    <div id="register-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 modal">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-md transform transition-all">
+            <form id="register-form">
+                <div class="p-8">
+                    <div class="flex justify-between items-start">
+                        <h3 class="text-lg font-medium leading-6 text-gray-900">Criar Nova Conta</h3>
+                        <button type="button" class="close-modal-button text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+                    </div>
+                    <div class="mt-6 space-y-4">
+                        <div>
+                            <label for="register-name" class="block text-sm font-medium text-gray-700">Nome Completo</label>
+                            <input type="text" id="register-name" required class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label for="register-email" class="block text-sm font-medium text-gray-700">Email</label>
+                            <input type="email" id="register-email" required class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label for="register-password" class="block text-sm font-medium text-gray-700">Senha</label>
+                            <input type="password" id="register-password" required minlength="6" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                    </div>
+                    <div id="register-error" class="hidden text-center text-red-500 mt-4 text-sm"></div>
+                    <button type="submit" class="mt-8 w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700">Criar Conta</button>
+                    <p class="mt-4 text-center text-sm">
+                        Já tem uma conta? <button type="button" id="show-login-modal" class="font-medium text-blue-600 hover:underline">Entre aqui</button>
+                    </p>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // --- CHAVE PÚBLICA DO STRIPE ---
+        // IMPORTANTE: Se precisar de alterar, substitua o valor abaixo pela sua chave publicável do Stripe.
+        // Pode encontrá-la no seu painel do Stripe: https://dashboard.stripe.com/test/apikeys
+        const stripePublicKey = 'pk_test_51S3O1gCXVUgNP42Ub4rPSgRhXUluKXV2SqHIPDTaK3ljITuE0AaHgkFBJVGmp6HgZ6lwPLJLI6hvagCC3sIF2zrY0053PPl1vM'; 
+        
+        // Esta verificação avisa se a chave for um valor de exemplo.
+        if (!stripePublicKey || stripePublicKey.includes('INSIRA_SUA_CHAVE_PUBLICA_AQUI')) {
+            console.error("ERRO: Chave pública do Stripe (stripePublicKey) não foi configurada corretamente no index.html.");
+        }
+        const stripe = Stripe(stripePublicKey);
+
+        // --- Variáveis de estado ---
+        let elements, clientSecret;
+        let isPro = false;
+        let currentUser = null;
+
+        // --- Seletores de Elementos da UI ---
+
+        // Autenticação
+        const authSection = document.getElementById('auth-section');
+        const userSection = document.getElementById('user-section');
+        const userGreeting = document.getElementById('user-greeting');
+        const loginButton = document.getElementById('login-button');
+        const logoutButton = document.getElementById('logout-button');
+        const loginModal = document.getElementById('login-modal');
+        const registerModal = document.getElementById('register-modal');
+        const loginForm = document.getElementById('login-form');
+        const registerForm = document.getElementById('register-form');
+        const showRegisterModalBtn = document.getElementById('show-register-modal');
+        const showLoginModalBtn = document.getElementById('show-login-modal');
+        const closeButtons = document.querySelectorAll('.close-modal-button');
+
+        // Pagamento
+        const stripeModal = document.getElementById('stripe-modal');
+        const proPlanButton = document.getElementById('pro-plan-button');
+        const submitPaymentButton = document.getElementById('submit-payment-button');
+
+        // Ferramentas
+        const proToolContent = document.getElementById('pro-tool-content');
+        const lockOverlay = document.getElementById('lock-overlay');
+        const dragArea = document.getElementById('drag-area');
+        const fileInput = document.getElementById('file-input');
+        const convertButton = document.getElementById('convert-button');
+        const wordFileInput = document.getElementById('word-file-input');
+        const wordFileNameEl = document.getElementById('word-file-name');
+        const convertPdfButton = document.getElementById('convert-pdf-button');
+        let wordFileToConvert = null;
+
+        // --- LÓGICA DE AUTENTICAÇÃO (SIMULADA COM LOCALSTORAGE) ---
+        
+        // Verifica o estado de login ao carregar a página
+        function checkLoginState() {
+            const userJson = sessionStorage.getItem('currentUser');
+            if (userJson) {
+                currentUser = JSON.parse(userJson);
+                isPro = sessionStorage.getItem('isPro') === 'true';
+                updateUIAfterLogin();
+            }
+        }
+
+        function updateUIAfterLogin() {
+            authSection.classList.add('hidden');
+            userSection.classList.remove('hidden');
+            userGreeting.textContent = `Olá, ${currentUser.name.split(' ')[0]}!`;
+            loginModal.classList.add('hidden');
+            registerModal.classList.add('hidden');
+            if (isPro) {
+                unlockProFeatures();
+            }
+        }
+
+        // Eventos dos modais de autenticação
+        loginButton.addEventListener('click', () => loginModal.classList.remove('hidden'));
+        logoutButton.addEventListener('click', handleLogout);
+        showRegisterModalBtn.addEventListener('click', () => {
+            loginModal.classList.add('hidden');
+            registerModal.classList.remove('hidden');
+        });
+        showLoginModalBtn.addEventListener('click', () => {
+            registerModal.classList.add('hidden');
+            loginModal.classList.remove('hidden');
+        });
+        closeButtons.forEach(btn => btn.addEventListener('click', () => {
+            btn.closest('.modal').classList.add('hidden');
+        }));
+
+        // Handlers de formulário
+        registerForm.addEventListener('submit', handleRegister);
+        loginForm.addEventListener('submit', handleLogin);
+
+        function handleRegister(e) {
+            e.preventDefault();
+            const name = document.getElementById('register-name').value;
+            const email = document.getElementById('register-email').value;
+            const password = document.getElementById('register-password').value;
+            const errorDiv = document.getElementById('register-error');
+
+            let users = JSON.parse(localStorage.getItem('users')) || [];
+            if (users.find(user => user.email === email)) {
+                errorDiv.textContent = 'Este email já está cadastrado.';
+                errorDiv.classList.remove('hidden');
+                return;
+            }
+
+            const newUser = { name, email, password }; // Em um app real, a senha seria criptografada (hashed)
+            users.push(newUser);
+            localStorage.setItem('users', JSON.stringify(users));
+            
+            currentUser = newUser;
+            sessionStorage.setItem('currentUser', JSON.stringify(currentUser));
+            updateUIAfterLogin();
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+            const errorDiv = document.getElementById('login-error');
+
+            let users = JSON.parse(localStorage.getItem('users')) || [];
+            const foundUser = users.find(user => user.email === email && user.password === password);
+
+            if (foundUser) {
+                currentUser = foundUser;
+                sessionStorage.setItem('currentUser', JSON.stringify(currentUser));
+                updateUIAfterLogin();
+            } else {
+                errorDiv.textContent = 'Email ou senha inválidos.';
+                errorDiv.classList.remove('hidden');
+            }
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            isPro = false;
+            sessionStorage.removeItem('currentUser');
+            sessionStorage.removeItem('isPro');
+
+            authSection.classList.remove('hidden');
+            userSection.classList.add('hidden');
+            lockProFeatures(); // Bloqueia as ferramentas novamente
+        }
+
+
+        // --- LÓGICA DE PAGAMENTO (STRIPE) ---
+
+        proPlanButton.addEventListener('click', async () => {
+            if (!currentUser) {
+                alert('Você precisa entrar na sua conta para comprar um plano.');
+                loginModal.classList.remove('hidden');
+                return;
+            }
+            stripeModal.classList.remove('hidden');
+            document.getElementById('payment-message').classList.add('hidden');
+            
+            try {
+                const response = await fetch('http://localhost:4242/create-payment-intent', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: currentUser.email, name: currentUser.name }), 
+                });
+
+                const data = await response.json();
+
+                if (data.error || !data.clientSecret) {
+                    console.error('Erro do servidor:', data.error?.message || 'clientSecret não recebido.');
+                    showMessage('Não foi possível iniciar o pagamento. Tente novamente.');
+                    stripeModal.classList.add('hidden');
+                    return;
+                }
+
+                clientSecret = data.clientSecret;
+
+                elements = stripe.elements({ appearance: { theme: 'stripe' }, clientSecret });
+                const paymentElement = elements.create('payment');
+                paymentElement.mount('#payment-element');
+
+            } catch (error) {
+                console.error('Erro de comunicação com o servidor:', error);
+                showMessage('Erro de comunicação. Verifique se o servidor está a rodar.');
+                stripeModal.classList.add('hidden');
+            }
+        });
+
+        submitPaymentButton.addEventListener('click', async (e) => {
+            e.preventDefault();
+            setLoading(true);
+            const { error } = await stripe.confirmPayment({
+                elements,
+                confirmParams: { return_url: window.location.href.split('#')[0] + '?payment_success=true' },
+            });
+            if (error) { showMessage(error.message); setLoading(false); }
+        });
+
+        async function checkPaymentStatus() {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('payment_success') === 'true') {
+                isPro = true;
+                sessionStorage.setItem('isPro', 'true');
+                unlockProFeatures();
+                // Limpa a URL para evitar re-trigger
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
+        }
+
+        function showMessage(messageText) {
+            const messageContainer = document.querySelector("#payment-message");
+            messageContainer.classList.remove("hidden");
+            messageContainer.textContent = messageText;
+            setTimeout(() => { messageContainer.classList.add("hidden"); }, 5000);
+        }
+        function setLoading(isLoading) {
+            submitPaymentButton.disabled = isLoading;
+            document.querySelector("#spinner").classList.toggle("hidden", !isLoading);
+            document.querySelector("#button-text").classList.toggle("hidden", isLoading);
+        }
+
+        // --- LÓGICA DAS FUNCIONALIDADES ---
+        
+        function unlockProFeatures() {
+            proToolContent.classList.remove('pro-tool-locked');
+            lockOverlay.classList.add('hidden');
+            lockOverlay.classList.remove('flex');
+            stripeModal.classList.add('hidden');
+        }
+
+        function lockProFeatures() {
+            proToolContent.classList.add('pro-tool-locked');
+            lockOverlay.classList.remove('hidden');
+            lockOverlay.classList.add('flex');
+        }
+
+        // Lógica do Conversor de Imagem (código existente omitido por brevidade)
+        let uploadedImageFile = null;
+        dragArea.addEventListener('click', () => fileInput.click());
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => dragArea.addEventListener(eventName, e => {e.preventDefault(); e.stopPropagation();}));
+        ['dragenter', 'dragover'].forEach(eventName => dragArea.addEventListener(eventName, () => dragArea.classList.add('active')));
+        ['dragleave', 'drop'].forEach(eventName => dragArea.addEventListener(eventName, () => dragArea.classList.remove('active')));
+        dragArea.addEventListener('drop', e => handleImageFiles(e.dataTransfer.files));
+        fileInput.addEventListener('change', e => handleImageFiles(e.target.files));
+
+        function handleImageFiles(files) {
+            if (files.length > 0 && files[0].type.startsWith('image/')) {
+                uploadedImageFile = files[0];
+                document.getElementById('initial-view').classList.add('hidden');
+                document.getElementById('preview-view').classList.remove('hidden');
+                document.getElementById('file-name').textContent = uploadedImageFile.name;
+                const reader = new FileReader();
+                reader.onload = (e) => { document.getElementById('image-preview').src = e.target.result; };
+                reader.readAsDataURL(uploadedImageFile);
+                convertButton.disabled = false;
+            }
+        }
+
+        convertButton.addEventListener('click', () => {
+            if (!uploadedImageFile) return;
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.width; canvas.height = img.height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    
+                    if (!isPro) {
+                        ctx.font = 'bold 48px Arial'; ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+                        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                        ctx.fillText('PNG Pro', canvas.width / 2, canvas.height / 2);
+                    }
+
+                    const pngUrl = canvas.toDataURL('image/png');
+                    document.getElementById('download-button').href = pngUrl;
+                    document.getElementById('result-area').classList.remove('hidden');
+                }
+                img.src = event.target.result;
+            }
+            reader.readAsDataURL(uploadedImageFile);
+        });
+
+
+        // Lógica do Conversor de Word para PDF
+        wordFileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                wordFileToConvert = e.target.files[0];
+                wordFileNameEl.textContent = wordFileToConvert.name;
+                convertPdfButton.disabled = false;
+            }
+        });
+
+        convertPdfButton.addEventListener('click', async () => {
+            if (!wordFileToConvert) return;
+
+            convertPdfButton.textContent = 'Convertendo...';
+            convertPdfButton.disabled = true;
+            
+            const formData = new FormData();
+            formData.append('wordfile', wordFileToConvert);
+
+            const response = await fetch('http://localhost:4242/convert-word-to-pdf', {
+                method: 'POST',
+                body: formData,
+            });
+
+            if (response.ok) {
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url; a.download = 'documento-convertido.pdf';
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url); a.remove();
+            } else {
+                alert('Ocorreu um erro ao converter seu arquivo.');
+            }
+            
+            convertPdfButton.textContent = 'Converter para PDF';
+            convertPdfButton.disabled = false;
+            wordFileToConvert = null;
+            wordFileNameEl.textContent = 'Clique para selecionar arquivo .docx';
+        });
+
+        // Inicialização
+        checkLoginState();
+        checkPaymentStatus();
+    });
+    </script>
+</body>
+</html>
+
